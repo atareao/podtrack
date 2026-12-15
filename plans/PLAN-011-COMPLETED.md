@@ -41,8 +41,8 @@
 
 - [x] 5.1 `unnumber --dry-run` sobre el tracker real: detecta exactamente los 23 provisionales
   `#869`–`#892` (el 872 ya estaba en null).
-- [ ] 5.2 Aplicar `unnumber` sobre `/data/notas/Podcasts/guiones/podcast-tracker.yaml` **previa
-  confirmación explícita del usuario** (escritura fuera del repo). Segunda pasada = 0 cambios.
+- [x] 5.2 Aplicado el 2026-12-15 tras confirmación explícita: 23 provisionales anulados, segunda
+  pasada = 0 cambios, `.bak` presente, 133 publicados intactos, 24 no publicados sin número.
 
 ## 4. Cierre
 
