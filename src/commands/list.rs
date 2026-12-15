@@ -1,4 +1,4 @@
-//! `list` — listado filtrable, con marca `*` de no publicados.
+//! `list` — listado filtrable, con marca `*` de no publicados sin número.
 
 use crate::commands::{Ctx, Rendered, show_episodes};
 use crate::error::PodtrackError;

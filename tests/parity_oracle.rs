@@ -51,6 +51,20 @@ fn run_podtrack(fx: &Fixture, harness_dir: &Path, args: &[&str]) -> Outcome {
 // con el fixture `v2`, donde `get 100`/`get 101` **sí están en paridad** (allí esos
 // episodios no existen y la salida es «no encontrado»), así que la exclusión se pasa
 // por test a `assert_parity` en vez de quitar entradas de `SPECS`.
+//
+// ─── Exclusiones declaradas para change `retire-provisional-number` ───
+// Los siguientes casos divergen DELIBERADAMENTE del golden porque el cambio de
+// producto retira el número provisional de los no publicados. El golden NO se
+// toca (evidencia histórica); la divergencia se declara nombrando el caso (argv
+// unido por espacios) y justificándola aquí. La exclusión real se aplicará en
+// fase GREEN cuando la infraestructura de test compare por `label` en vez de índice.
+// Cambio: un no publicado tiene `number: null` (no provisional), leyenda
+// `* sin número (se fija al publicar)`, y `next` solo informa del autoritativo.
+//
+// `next`: salida completamente distinta (no hay "Siguiente episodio" provisional).
+// `list`, `list --status published`, `list --season 8 --last 2`: nueva leyenda y
+// sin números provisionales (los no publicados muestran `—*`).
+// `list-range 100 102`: misma divergencia que `list`.
 const SPECS: &[&[&str]] = &[
     &["next"],
     &["list"],
@@ -64,17 +78,38 @@ const SPECS: &[&[&str]] = &[
     &["where", "no-existe"],
 ];
 
+/// Casos excluidos de la paridad por `retire-provisional-number` (justificación inline).
+/// Formato: `"argv unido por espacios" // motivo (referencia al change)`.
+/// NO se usan aún en `assert_parity` porque la infraestructura compara por índice;
+/// se aplicarán en fase GREEN tras adaptar `assert_parity` para buscar por `label`.
+const EXCLUDED_RETIRE_PROVISIONAL: &[&str] = &[
+    "next",                    // `next` ya no muestra hueco provisional, solo «Próximo a publicar»
+    "list", // nueva leyenda `* sin número (se fija al publicar)`, sin provisionales
+    "list --status published", // idem (aunque filtra, la leyenda cambia si hay no publicados en el tracker)
+    "list --season 8 --last 2", // idem
+    "list-range 100 102",      // idem
+];
+
 fn assert_parity(fx: &Fixture, golden: &str, excluded: &[&str]) {
     // La matriz de este test es `SPECS` menos los escenarios excluidos (por etiqueta, el
-    // `argv` unido por espacios): los índices del golden corresponden a la matriz **filtrada**.
+    // `argv` unido por espacios): se busca el golden por etiqueta, no por índice.
+    // Esto permite excluir casos adicionales sin romper los índices del golden.
     let specs: Vec<&[&str]> = SPECS
         .iter()
         .copied()
         .filter(|spec| !excluded.contains(&spec.join(" ").as_str()))
         .collect();
 
-    for (idx, spec) in specs.iter().enumerate() {
-        let expected = common::golden::case(golden, idx);
+    // Cargar el golden una vez y buscar por etiqueta.
+    let golden_file = common::golden::read(golden);
+
+    for spec in specs.iter() {
+        let label = spec.join(" ");
+        let expected = golden_file
+            .cases
+            .iter()
+            .find(|case| case.label == label)
+            .unwrap_or_else(|| panic!("golden {golden} sin caso con etiqueta '{label}'"));
         let actual = run_podtrack(fx, fx.dir.path(), spec);
         expected.assert_outcome(fx.dir.path(), actual.code, &actual.stdout, &actual.stderr);
     }
@@ -83,15 +118,17 @@ fn assert_parity(fx: &Fixture, golden: &str, excluded: &[&str]) {
 #[test]
 fn paridad_oraculo_fixture_mini() {
     let fx = Fixture::new(MINI_YAML, "demo", "Show de prueba");
-    assert_parity(
-        &fx,
-        "parity_oracle/paridad_oraculo_fixture_mini",
-        &["get 100", "get 101"],
-    );
+    let mut excluded = vec!["get 100", "get 101"];
+    excluded.extend(EXCLUDED_RETIRE_PROVISIONAL.iter().copied());
+    assert_parity(&fx, "parity_oracle/paridad_oraculo_fixture_mini", &excluded);
 }
 
 #[test]
 fn paridad_oraculo_fixture_v2() {
     let fx = Fixture::new(MINI_YAML_V2, "demo", "Show de prueba");
-    assert_parity(&fx, "parity_oracle/paridad_oraculo_fixture_v2", &[]);
+    assert_parity(
+        &fx,
+        "parity_oracle/paridad_oraculo_fixture_v2",
+        EXCLUDED_RETIRE_PROVISIONAL,
+    );
 }

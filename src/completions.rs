@@ -82,6 +82,21 @@ pub fn targets(episodes: &[Episode], current: &str) -> Vec<String> {
     out
 }
 
+/// Candidatos del `target`/`--before` para `insert`: solo slugs (no números).
+///
+/// El orden es el del tracker (orden de fichero). Solo se ofrecen los valores que empiezan
+/// por `current`, y sin duplicados.
+#[must_use]
+pub fn slug_targets(episodes: &[Episode], current: &str) -> Vec<String> {
+    let mut out: Vec<String> = Vec::new();
+    for episode in episodes {
+        if let Some(slug) = episode.slug_str() {
+            push_unique(&mut out, slug.to_string(), current);
+        }
+    }
+    out
+}
+
 /// Añade `value` si empieza por `current` y no está ya en `out`.
 fn push_unique(out: &mut Vec<String>, value: String, current: &str) {
     if value.starts_with(current) && !out.contains(&value) {
@@ -105,6 +120,24 @@ pub fn target_completer(current: &OsStr) -> Vec<CompletionCandidate> {
         return Vec::new();
     };
     candidates(targets(&tracker.episodes, current))
+}
+
+/// Completador del `--before` para `insert`: solo slugs.
+///
+/// Un completado nunca debe romper el prompt del shell: si el show no resuelve, el tracker no
+/// existe o el YAML no carga, devuelve una lista **vacía** y en silencio.
+#[must_use]
+pub fn insert_before_completer(current: &OsStr) -> Vec<CompletionCandidate> {
+    let Some(current) = current.to_str() else {
+        return Vec::new();
+    };
+    let Ok(show) = ShowResolver::from_env(crate::profile::exe_dir()).resolve(None) else {
+        return Vec::new();
+    };
+    let Ok(tracker) = tracker::load_tracker(&show.tracker) else {
+        return Vec::new();
+    };
+    candidates(slug_targets(&tracker.episodes, current))
 }
 
 /// Completador del valor de `--show` para el motor: los perfiles de la cascada.

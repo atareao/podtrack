@@ -65,14 +65,17 @@ fn cmd_status_smoke() {
 fn cmd_next_devuelve_max_mas_uno() {
     let fx = Fixture::new(MINI_YAML, "demo", "Show de prueba");
     let out = common::run_ok(&fx, &["next"]);
-    assert!(out.contains("#103"), "salida: {out}");
+    assert!(out.contains("Próximo a publicar: #101"), "salida: {out}");
+    assert!(!out.contains("Siguiente episodio:"), "salida: {out}");
 }
 
 #[test]
 fn next_ignora_numeros_nulos() {
     let fx = Fixture::new(MINI_YAML_V2, "demo", "Show de prueba");
     let out = common::run_ok(&fx, &["next"]);
-    assert!(out.contains("Siguiente episodio: #203"), "salida: {out}");
+    // Solo autoritativo; no hay hueco provisional.
+    assert!(!out.contains("Siguiente episodio:"), "salida: {out}");
+    assert!(out.contains("Próximo a publicar: #201"), "salida: {out}");
 }
 
 #[test]
@@ -81,7 +84,8 @@ fn next_todos_nulos_empieza_en_uno() {
     rewrite(&fx, "number: 200", "number: null");
     rewrite(&fx, "number: 202", "number: null");
     let out = common::run_ok(&fx, &["next"]);
-    assert!(out.contains("Siguiente episodio: #1 "), "salida: {out}");
+    assert!(!out.contains("Siguiente episodio:"), "salida: {out}");
+    assert!(out.contains("Próximo a publicar: #1"), "salida: {out}");
 }
 
 #[test]
@@ -340,32 +344,34 @@ fn f1_where_resuelve_scripts_root_como_padre_del_tracker() {
 }
 
 #[test]
-fn next_muestra_hueco_y_proximo_a_publicar() {
+fn next_muestra_solo_proximo_a_publicar() {
     let fx = Fixture::new(MINI_YAML, "demo", "Show de prueba");
     let out = common::run_ok(&fx, &["next"]);
-    assert!(out.contains("#103"));
+    assert!(!out.contains("Siguiente episodio:"));
     assert!(out.contains("Próximo a publicar: #101"));
 }
 
 #[test]
-fn status_marca_provisionales_y_proximo_a_publicar() {
+fn status_marca_no_publicados_sin_numero() {
     let fx = Fixture::new(MINI_YAML, "demo", "Show de prueba");
     let out = common::run_ok(&fx, &["status"]);
-    assert!(out.contains("101*"));
-    assert!(out.contains("102*"));
+    assert!(out.contains("—*"));
+    assert!(!out.contains("101*"));
+    assert!(!out.contains("102*"));
     assert!(!out.contains("100*"));
-    assert!(out.contains("* número provisional (se fija al publicar)"));
-    assert!(out.contains("▶ Siguiente a publicar: #101 «Segundo»"));
+    assert!(out.contains("* sin número (se fija al publicar)"));
+    assert!(out.contains("▶ Siguiente a publicar: «Segundo»"));
 }
 
 #[test]
 fn list_marca_no_publicados_con_asterisco_y_leyenda() {
     let fx = Fixture::new(MINI_YAML, "demo", "Show de prueba");
     let out = common::run_ok(&fx, &["list"]);
-    assert!(out.contains("101*"));
-    assert!(out.contains("102*"));
+    assert!(out.contains("—*"));
+    assert!(!out.contains("101*"));
+    assert!(!out.contains("102*"));
     assert!(!out.contains("100*"));
-    assert!(out.contains("* número provisional (se fija al publicar)"));
+    assert!(out.contains("* sin número (se fija al publicar)"));
 }
 
 #[test]
@@ -380,18 +386,21 @@ fn list_sin_no_publicados_no_lleva_asterisco_ni_leyenda() {
 fn list_respeta_season_y_last_con_marcas() {
     let fx = Fixture::new(MINI_YAML, "demo", "Show de prueba");
     let out = common::run_ok(&fx, &["list", "--season", "8", "--last", "2"]);
-    assert!(out.contains("101*") && out.contains("102*"));
-    assert!(out.contains("* número provisional (se fija al publicar)"));
+    assert!(out.contains("—*"));
+    assert!(!out.contains("101*"));
+    assert!(!out.contains("102*"));
+    assert!(out.contains("* sin número (se fija al publicar)"));
 }
 
 #[test]
 fn list_range_marca_no_publicados_con_asterisco_y_leyenda() {
     let fx = Fixture::new(MINI_YAML, "demo", "Show de prueba");
     let out = common::run_ok(&fx, &["list-range", "100", "102"]);
-    assert!(out.contains("101*"));
-    assert!(out.contains("102*"));
+    // list-range filtra por número; los no publicados sin número no entran en rango numérico.
+    assert!(out.contains("100"));
     assert!(!out.contains("100*"));
-    assert!(out.contains("* número provisional (se fija al publicar)"));
+    assert!(!out.contains("101*"));
+    assert!(!out.contains("102*"));
 }
 
 #[test]
@@ -403,19 +412,19 @@ fn list_range_solo_publicados_no_lleva_asterisco_ni_leyenda() {
 }
 
 #[test]
-fn list_no_marca_episodios_sin_numero() {
+fn list_marca_episodios_sin_numero_como_no_publicados() {
     let fx = Fixture::new(MINI_YAML_V2, "demo", "Show de prueba");
     let out = common::run_ok(&fx, &["list"]);
     assert!(out.contains("Sin número"));
-    assert!(!out.contains("—*"));
-    assert!(out.contains("202*"));
+    assert!(out.contains("—*"));
+    assert!(out.contains("* sin número (se fija al publicar)"));
 }
 
 #[test]
 fn status_muestra_siguiente_a_publicar_con_slug_y_ruta() {
     let fx = Fixture::new(B4_YAML, "demo", "Show de prueba");
     let out = common::run_ok(&fx, &["status"]);
-    assert!(out.contains("▶ Siguiente a publicar: #101 «Provisional uno»"));
+    assert!(out.contains("▶ Siguiente a publicar: «Provisional uno»"));
     assert!(out.contains("slug:  provisional-uno"));
     assert!(out.contains(&format!(
         "ruta:  {}",
@@ -430,7 +439,7 @@ fn status_siguiente_a_publicar_es_el_mas_antiguo_por_fecha() {
     rewrite(&fx, "date: 2026-09-07", "date: 2026-09-14");
     rewrite(&fx, "date: 2026-09-10", "date: 2026-09-07");
     let out = common::run_ok(&fx, &["status"]);
-    assert!(out.contains("▶ Siguiente a publicar: #102 «Provisional dos»"));
+    assert!(out.contains("▶ Siguiente a publicar: «Provisional dos»"));
     assert!(out.contains("slug:  provisional-dos"));
 }
 
@@ -446,7 +455,7 @@ fn status_sin_pendientes_omite_el_bloque() {
 fn status_siguiente_sin_slug_muestra_guion_sin_ruta() {
     let fx = Fixture::new(NO_SLUG_YAML, "demo", "Show de prueba");
     let out = common::run_ok(&fx, &["status"]);
-    assert!(out.contains("▶ Siguiente a publicar: #101 «Provisional uno»"));
+    assert!(out.contains("▶ Siguiente a publicar: «Provisional uno»"));
     assert!(out.contains("slug:  —"));
     assert!(!out.contains("ruta:"));
 }
@@ -648,12 +657,12 @@ fn status_ventana_abre_con_el_ultimo_publicado_y_sigue_con_los_proximos() {
         !w.contains("100"),
         "el publicado antiguo no aparece en la ventana:\n{w}"
     );
-    let i106 = w.find("106").expect("106 en la ventana");
-    let i107 = w.find("107").expect("107 en la ventana");
+    let i106 = w.find("Proximo uno").expect("próximo uno en la ventana");
+    let i107 = w.find("Proximo dos").expect("próximo dos en la ventana");
     assert!(i106 < i107, "los próximos van en orden ascendente:\n{w}");
     assert!(
-        w.contains("106*") && w.contains("107*"),
-        "los próximos llevan *:\n{w}"
+        w.contains("—*") && !w.contains("106*") && !w.contains("107*"),
+        "los próximos llevan * sin número provisional:\n{w}"
     );
 }
 
@@ -663,7 +672,11 @@ fn status_ventana_sin_publicados_muestra_solo_los_proximos() {
     let out = common::run_ok(&fx, &["status"]);
     let w = window_of(&out);
     assert!(
-        w.contains("101*") && w.contains("102*"),
+        w.contains("—*") && !w.contains("101*") && !w.contains("102*"),
+        "sin publicados, solo próximos sin número:\n{w}"
+    );
+    assert!(
+        w.contains("Uno") && w.contains("Dos"),
         "sin publicados, solo próximos:\n{w}"
     );
     assert!(
@@ -693,13 +706,21 @@ fn status_ventana_corta_en_1_publicado_y_7_proximos() {
     let w = window_of(&out);
     for n in [101, 102, 103, 104, 105, 106, 107] {
         assert!(
-            w.contains(&format!("{n}*")),
-            "esperado {n}* en la ventana:\n{w}"
+            w.contains(&format!("Proximo {n}")),
+            "esperado «Proximo {n}» en la ventana:\n{w}"
+        );
+        assert!(
+            !w.contains(&format!("{n}*")),
+            "ningún próximo muestra número provisional:\n{w}"
         );
     }
-    assert!(!w.contains("108"), "la ventana corta en 7 próximos:\n{w}");
+    assert!(w.contains("—*"), "los próximos llevan *:\n{w}");
     assert!(
-        !w.contains("109") && !w.contains("110"),
+        !w.contains("Proximo 108"),
+        "la ventana corta en 7 próximos:\n{w}"
+    );
+    assert!(
+        !w.contains("Proximo 109") && !w.contains("Proximo 110"),
         "no debe pasar de 7:\n{w}"
     );
 }
@@ -715,5 +736,262 @@ fn status_sin_episodios_lo_dice() {
     assert!(
         out.contains("No hay episodios."),
         "sin episodios se dice:\n{out}"
+    );
+}
+
+// ── Tests RED para retire-provisional-number ────────────────────────────────
+
+/// `next`: solo «Próximo a publicar», SIN «Siguiente episodio» provisional.
+#[test]
+fn next_solo_proximo_a_publicar_sin_hueco_provisional() {
+    let fx = Fixture::new(MINI_YAML, "demo", "Show de prueba");
+    let out = common::run_ok(&fx, &["next"]);
+
+    // Debe mostrar "Próximo a publicar" con el número autoritativo (max publicados + 1 = 101)
+    assert!(out.contains("Próximo a publicar: #101"), "salida: {out}");
+    // NO debe mostrar "Siguiente episodio" (hueco provisional)
+    assert!(
+        !out.contains("Siguiente episodio:"),
+        "no debe haber hueco provisional: {out}"
+    );
+}
+
+/// `next` con MINI_YAML_V2 (episodios sin número): solo autoritativo
+#[test]
+fn next_v2_solo_proximo_a_publicar() {
+    let fx = Fixture::new(MINI_YAML_V2, "demo", "Show de prueba");
+    let out = common::run_ok(&fx, &["next"]);
+
+    assert!(out.contains("Próximo a publicar: #201"), "salida: {out}");
+    assert!(
+        !out.contains("Siguiente episodio:"),
+        "no debe haber hueco provisional: {out}"
+    );
+}
+
+/// `status`: leyenda nueva `* sin número (se fija al publicar)` y ningún número provisional
+#[test]
+fn status_leyenda_nueva_sin_provisionales() {
+    // Tracker con no publicados SIN número (el estado nuevo)
+    const NEW_YAML: &str = "\
+season: 9
+season_start: 2026-09-01
+episode_duration_minutes: 25
+publish_days: [Monday, Thursday]
+
+episodes:
+  - number: 100
+    slug: publicado
+    season: 9
+    date: 2026-09-03
+    title: \"Publicado\"
+    status: published
+  - number: null
+    slug: sin-numero-uno
+    season: 9
+    date: 2026-09-07
+    title: \"Sin número uno\"
+    status: scripted
+  - number: null
+    slug: sin-numero-dos
+    season: 9
+    date: 2026-09-10
+    title: \"Sin número dos\"
+    status: recorded
+";
+    let fx = Fixture::new(NEW_YAML, "demo", "Show de prueba");
+    let out = common::run_ok(&fx, &["status"]);
+
+    // Los no publicados muestran — en la columna de número y llevan *
+    assert!(out.contains("—*"), "no publicados deben mostrar —*: {out}");
+    // Leyenda nueva
+    assert!(
+        out.contains("* sin número (se fija al publicar)"),
+        "falta leyenda nueva: {out}"
+    );
+    // NO hay números provisionales (101*, 102*, etc.)
+    assert!(
+        !out.contains("101*") && !out.contains("102*"),
+        "no debe haber provisionales: {out}"
+    );
+}
+
+/// `list`: marca `*` y leyenda nueva, ningún número provisional
+#[test]
+fn list_leyenda_nueva_sin_provisionales() {
+    const NEW_YAML: &str = "\
+season: 9
+season_start: 2026-09-01
+episode_duration_minutes: 25
+publish_days: [Monday, Thursday]
+
+episodes:
+  - number: 100
+    slug: publicado
+    season: 9
+    date: 2026-09-03
+    title: \"Publicado\"
+    status: published
+  - number: null
+    slug: sin-numero-uno
+    season: 9
+    date: 2026-09-07
+    title: \"Sin número uno\"
+    status: scripted
+";
+    let fx = Fixture::new(NEW_YAML, "demo", "Show de prueba");
+    let out = common::run_ok(&fx, &["list"]);
+
+    assert!(out.contains("—*"), "no publicado debe mostrar —*: {out}");
+    assert!(
+        out.contains("* sin número (se fija al publicar)"),
+        "falta leyenda: {out}"
+    );
+    assert!(!out.contains("101*"), "no debe haber provisionales: {out}");
+}
+
+/// `list --status published`: sin marcas
+#[test]
+fn list_solo_publicados_sin_marcas() {
+    const NEW_YAML: &str = "\
+season: 9
+season_start: 2026-09-01
+episode_duration_minutes: 25
+publish_days: [Monday, Thursday]
+
+episodes:
+  - number: 100
+    slug: publicado
+    season: 9
+    date: 2026-09-03
+    title: \"Publicado\"
+    status: published
+  - number: null
+    slug: sin-numero
+    season: 9
+    date: 2026-09-07
+    title: \"Sin número\"
+    status: scripted
+";
+    let fx = Fixture::new(NEW_YAML, "demo", "Show de prueba");
+    let out = common::run_ok(&fx, &["list", "--status", "published"]);
+
+    assert!(!out.contains('*'), "publicados no llevan *: {out}");
+    assert!(
+        !out.contains("sin número"),
+        "no debe imprimir leyenda sin no publicados: {out}"
+    );
+}
+
+/// `list-range`: mismo comportamiento que `list` para los episodios que caen en rango.
+/// Un episodio sin número no puede caer en un rango numérico (semántica de list-range).
+#[test]
+fn list_range_leyenda_nueva_sin_provisionales() {
+    const NEW_YAML: &str = "\
+season: 9
+season_start: 2026-09-01
+episode_duration_minutes: 25
+publish_days: [Monday, Thursday]
+
+episodes:
+  - number: 100
+    slug: publicado
+    season: 9
+    date: 2026-09-03
+    title: \"Publicado\"
+    status: published
+  - number: 101
+    slug: sin-numero
+    season: 9
+    date: 2026-09-07
+    title: \"Sin número\"
+    status: scripted
+";
+    let fx = Fixture::new(NEW_YAML, "demo", "Show de prueba");
+    let out = common::run_ok(&fx, &["list-range", "90", "110"]);
+
+    assert!(out.contains("—*"), "no publicado debe mostrar —*: {out}");
+    assert!(
+        out.contains("* sin número (se fija al publicar)"),
+        "falta leyenda: {out}"
+    );
+    assert!(
+        !out.contains("101*"),
+        "no debe haber número provisional: {out}"
+    );
+}
+
+/// Modelo/orden: un no publicado presenta `number: null` en todas las superficies
+#[test]
+fn modelo_no_publicado_number_null_en_superficies() {
+    const NEW_YAML: &str = "\
+season: 9
+season_start: 2026-09-01
+episode_duration_minutes: 25
+publish_days: [Monday, Thursday]
+
+episodes:
+  - number: null
+    slug: sin-numero
+    season: 9
+    date: 2026-09-07
+    title: \"Sin número\"
+    status: scripted
+";
+    let fx = Fixture::new(NEW_YAML, "demo", "Show de prueba");
+
+    // status
+    let out = common::run_ok(&fx, &["status"]);
+    assert!(out.contains("—*"), "status: —*: {out}");
+
+    // list
+    let out = common::run_ok(&fx, &["list"]);
+    assert!(out.contains("—*"), "list: —*: {out}");
+
+    // get
+    let out = common::run_ok(&fx, &["get", "sin-numero"]);
+    assert!(out.contains("#—"), "get: #—: {out}");
+
+    // neighborhood (si se resuelve por slug, debe fallar porque no tiene número)
+    let (code, _o, err) = common::run_fail(&fx, &["neighborhood", "sin-numero"]);
+    assert_ne!(code, 0);
+    assert!(
+        err.to_lowercase().contains("no tiene número"),
+        "neighborhood error: {err}"
+    );
+}
+
+/// Desempate con fechas iguales = posición de lista (estable)
+#[test]
+fn desempate_fechas_iguales_posicion_lista() {
+    const TIE_YAML: &str = "\
+season: 9
+season_start: 2026-09-01
+episode_duration_minutes: 25
+publish_days: [Monday, Thursday]
+
+episodes:
+  - number: null
+    slug: primero-en-lista
+    season: 9
+    date: 2026-09-07
+    title: \"Primero en lista\"
+    status: scripted
+  - number: null
+    slug: segundo-en-lista
+    season: 9
+    date: 2026-09-07
+    title: \"Segundo en lista\"
+    status: scripted
+";
+    let fx = Fixture::new(TIE_YAML, "demo", "Show de prueba");
+    let out = common::run_ok(&fx, &["list"]);
+
+    // El primero en la lista debe aparecer primero en la salida.
+    let idx_primero = out.find("Primero en lista").expect("primero");
+    let idx_segundo = out.find("Segundo en lista").expect("segundo");
+    assert!(
+        idx_primero < idx_segundo,
+        "orden de lista no respetado: {out}"
     );
 }

@@ -27,7 +27,8 @@ fn show_aceptado_antes_del_subcomando() {
     let fx = Fixture::new(MINI_YAML, "demo", "Otro Show");
     let out = common::run_ok(&fx, &["--show", "demo", "next"]);
     assert!(!out.contains("Otro Show"), "`next` no imprime el nombre");
-    assert!(out.contains("Siguiente episodio"), "salida: {out}");
+    // `next` ya no muestra hueco provisional (retire-provisional-number); solo el autoritativo.
+    assert!(out.contains("Próximo a publicar"), "salida: {out}");
 }
 
 #[test]
