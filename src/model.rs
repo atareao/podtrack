@@ -207,18 +207,16 @@ pub struct Episode {
 }
 
 impl Episode {
-    /// Clave de orden del oráculo (`_episode_sort_key`): `(sin_fecha, fecha, número)`,
-    /// donde `sin_fecha` manda (los sin fecha al final) y `number: null` desempata
-    /// por detrás de cualquier número real.
+    /// Clave de orden: `(sin_fecha, fecha)`.
+    ///
+    /// La fecha ordena; los sin fecha van al final. El desempate a igualdad de fecha
+    /// es la **posición de lista** (orden estable de lectura), no el número
+    /// (change `retire-provisional-number`, D4).
     #[must_use]
-    pub fn sort_key(&self) -> (u8, String, (u8, u32)) {
+    pub fn sort_key(&self) -> (u8, String) {
         let fecha = self.date.to_iso();
         let sin_fecha = u8::from(self.date.is_no_date());
-        let number_key = match self.number {
-            None => (1u8, 0u32),
-            Some(n) => (0u8, n),
-        };
-        (sin_fecha, fecha, number_key)
+        (sin_fecha, fecha)
     }
 
     /// Slug canónico del episodio: el `slug` **recortado** de espacios envolventes y **no
@@ -239,7 +237,7 @@ impl Episode {
     }
 }
 
-/// Ordena in-place por la clave del dominio (fecha ascendente, número desempate).
+/// Ordena in-place por la clave del dominio (fecha ascendente; desempate por posición de lista).
 pub fn sort_episodes(episodes: &mut [Episode]) {
     episodes.sort_by_key(|e| e.sort_key());
 }

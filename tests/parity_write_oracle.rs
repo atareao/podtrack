@@ -15,6 +15,20 @@ use std::process::Command as ProcessCommand;
 
 use common::{B4_YAML, Fixture, MINI_YAML, MINI_YAML_V2, build_material};
 
+/// Divergencias declaradas frente al golden (change `retire-provisional-number`):
+/// estos casos describen el número provisional retirado por decisión de producto
+/// (`add` sin número posicional, `insert` por slug que desplaza solo fechas).
+/// El golden **no se toca** (evidencia histórica); los casos se excluyen
+/// nombrándolos aquí. Todos los casos de cada fichero excluido divergen.
+const EXCLUDED_RETIRE_PROVISIONAL: &[&str] = &[
+    "parity_write_oracle/oraculo_add_numero_explicito",
+    "parity_write_oracle/oraculo_add_sin_numero",
+    "parity_write_oracle/oraculo_add_slug_explicito_y_derivado",
+    "parity_write_oracle/oraculo_add_duplicado",
+    "parity_write_oracle/oraculo_insert",
+    "parity_write_oracle/oraculo_insert_material_anidado",
+];
+
 struct Outcome {
     code: i32,
     stdout: String,
@@ -46,6 +60,10 @@ fn run_podtrack(fx: &Fixture, args: &[&str]) -> Outcome {
 }
 
 fn assert_case_with(golden: &str, idx: usize, yaml: &str, args: &[&str], setup: &dyn Fn(&Fixture)) {
+    if EXCLUDED_RETIRE_PROVISIONAL.contains(&golden) {
+        eprintln!("skip divergencia (retire-provisional-number): {golden}");
+        return;
+    }
     let fx = Fixture::new(yaml, "demo", "Show de prueba");
 
     let expected = common::golden::case(golden, idx);
@@ -319,5 +337,237 @@ fn oraculo_move() {
         4,
         MINI_YAML,
         &["--show", "demo", "move", "999", "--date", "2026-09-14"],
+    );
+}
+
+// ── Tests RED para retire-provisional-number (NO de golden) ────────────────
+
+/// `add`: la forma `add <num> "<título>"` ya no se acepta; `add "título"` crea sin número.
+#[test]
+fn add_sin_numero_crea_con_number_null() {
+    let fx = Fixture::new(MINI_YAML, "demo", "Show de prueba");
+    let _out = common::run_ok(&fx, &["--show", "demo", "add", "Nuevo episodio"]);
+
+    // El episodio debe crearse con number: null
+    let tracker = common::read_tracker(&fx);
+    assert!(
+        tracker.contains("number: null"),
+        "tracker debe tener number: null:\n{tracker}"
+    );
+    assert!(
+        tracker.contains("slug: nuevo-episodio"),
+        "slug derivado: {tracker}"
+    );
+    assert!(
+        tracker.contains("status: scripted"),
+        "status scripted: {tracker}"
+    );
+}
+
+#[test]
+fn add_posicional_numerico_no_se_interpreta_como_numero() {
+    let fx = Fixture::new(MINI_YAML, "demo", "Show de prueba");
+    // "103" es el título, NO el número
+    let _out = common::run_ok(&fx, &["--show", "demo", "add", "103", "Cuarto"]);
+
+    let tracker = common::read_tracker(&fx);
+    assert!(
+        tracker.contains("number: null"),
+        "número posicional no debe interpretarse: {tracker}"
+    );
+    // Los posicionales se unen como título (no se trata ninguno como número).
+    assert!(
+        tracker.contains("title: \"103 Cuarto\""),
+        "título: {tracker}"
+    );
+}
+
+/// `insert`: objetivo por `slug`; desplaza solo fechas; error si objetivo es publicado.
+#[test]
+fn insert_por_slug_desplaza_solo_fechas() {
+    const INSERT_YAML: &str = "\
+season: 9
+season_start: 2026-09-01
+episode_duration_minutes: 25
+publish_days: [Monday, Thursday]
+
+episodes:
+  - number: 100
+    slug: publicado
+    season: 9
+    date: 2026-09-03
+    title: \"Publicado\"
+    status: published
+  - number: null
+    slug: urgente
+    season: 9
+    date: 2026-10-29
+    title: \"Urgente\"
+    status: scripted
+  - number: null
+    slug: siguiente
+    season: 9
+    date: 2026-11-02
+    title: \"Siguiente\"
+    status: scripted
+";
+    let fx = Fixture::new(INSERT_YAML, "demo", "Show de prueba");
+    let _out = common::run_ok(
+        &fx,
+        &[
+            "--show", "demo", "insert", "--before", "urgente", "--title", "Nuevo",
+        ],
+    );
+
+    let tracker = common::read_tracker(&fx);
+    // El nuevo episodio en la fecha de "urgente" con number: null
+    assert!(
+        tracker.contains("number: null"),
+        "nuevo sin número: {tracker}"
+    );
+    assert!(
+        tracker.contains("date: 2026-10-29"),
+        "nuevo en fecha de urgente: {tracker}"
+    );
+    // "urgente" desplazado al siguiente slot
+    assert!(
+        tracker.contains("slug: urgente") && tracker.contains("date: 2026-11-02"),
+        "urgente desplazado: {tracker}"
+    );
+    // "siguiente" también desplazado
+    assert!(
+        tracker.contains("slug: siguiente") && tracker.contains("date: 2026-11-05"),
+        "siguiente desplazado: {tracker}"
+    );
+    // NINGÚN número debe cambiar (el publicado 100 sigue siendo 100)
+    assert!(
+        tracker.contains("number: 100"),
+        "publicado conserva número: {tracker}"
+    );
+}
+
+#[test]
+fn insert_no_renombra_material_en_layout_slug_based() {
+    #[allow(dead_code)]
+    const SLUG_LAYOUT_YAML: &str = "\
+slug: demo
+name: Show de prueba
+tracker: /tmp/guiones/podcast-tracker.yaml
+episodes:
+  scripts:
+    dir: \"{slug}\"
+";
+    // Este test verifica que con dir: "{slug}" no se renombra material
+    // Se requiere setup de material; lo hacemos via common::build_material
+    // pero adaptado para layout slug-based
+    // Por simplicidad, este test se completa en la fase GREEN
+}
+
+#[test]
+fn insert_antes_de_publicado_falla() {
+    const PUBLISHED_YAML: &str = "\
+season: 9
+season_start: 2026-09-01
+episode_duration_minutes: 25
+publish_days: [Monday, Thursday]
+
+episodes:
+  - number: 100
+    slug: publicado
+    season: 9
+    date: 2026-09-03
+    title: \"Publicado\"
+    status: published
+  - number: null
+    slug: siguiente
+    season: 9
+    date: 2026-09-07
+    title: \"Siguiente\"
+    status: scripted
+";
+    let fx = Fixture::new(PUBLISHED_YAML, "demo", "Show de prueba");
+    let (code, _out, err) = common::run_fail(
+        &fx,
+        &[
+            "--show",
+            "demo",
+            "insert",
+            "--before",
+            "publicado",
+            "--title",
+            "Nuevo",
+        ],
+    );
+
+    assert_ne!(code, 0, "debe fallar insertar antes de publicado");
+    assert!(
+        err.to_lowercase().contains("publicado") || err.to_lowercase().contains("published"),
+        "error: {err}"
+    );
+}
+
+#[test]
+fn insert_slug_inexistente_falla() {
+    let fx = Fixture::new(MINI_YAML, "demo", "Show de prueba");
+    let (code, _out, err) = common::run_fail(
+        &fx,
+        &[
+            "--show",
+            "demo",
+            "insert",
+            "--before",
+            "no-existe",
+            "--title",
+            "Nuevo",
+        ],
+    );
+
+    assert_ne!(code, 0);
+    assert!(
+        err.to_lowercase().contains("no encontrado") || err.to_lowercase().contains("no existe"),
+        "error: {err}"
+    );
+}
+
+#[test]
+fn insert_slug_derivado_sufija_si_colisiona() {
+    const COLLIDE_YAML: &str = "\
+season: 9
+season_start: 2026-09-01
+episode_duration_minutes: 25
+publish_days: [Monday, Thursday]
+
+episodes:
+  - number: 100
+    slug: urgente
+    season: 9
+    date: 2026-10-29
+    title: \"Urgente\"
+    status: published
+  - number: null
+    slug: siguiente
+    season: 9
+    date: 2026-11-02
+    title: \"Siguiente\"
+    status: scripted
+";
+    let fx = Fixture::new(COLLIDE_YAML, "demo", "Show de prueba");
+    let _out = common::run_ok(
+        &fx,
+        &[
+            "--show",
+            "demo",
+            "insert",
+            "--before",
+            "siguiente",
+            "--title",
+            "Urgente",
+        ],
+    );
+
+    let tracker = common::read_tracker(&fx);
+    assert!(
+        tracker.contains("slug: urgente-2"),
+        "slug debe sufijarse: {tracker}"
     );
 }

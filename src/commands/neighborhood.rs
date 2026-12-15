@@ -6,8 +6,8 @@
 //!
 //! La ventana se calcula **por número**, nunca por fecha: los episodios sin
 //! número no tienen posición numérica y quedan fuera. El episodio de referencia
-//! debe tener número; si no lo tiene, el comando falla (no hay vecindad que
-//! calcular).
+//! debe tener número; si no lo tiene, el comando falla con error explícito
+//! "el episodio no tiene número" (no vecindad por fecha).
 
 use crate::commands::{Ctx, Rendered, resolve_episode, show_episodes};
 use crate::error::PodtrackError;

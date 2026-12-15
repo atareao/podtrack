@@ -1,4 +1,4 @@
-//! `list-range` — listado por rango numérico, con marca `*` de no publicados.
+//! `list-range` — listado por rango numérico, con marca `*` de no publicados sin número.
 
 use crate::commands::{Ctx, Rendered, show_episodes};
 use crate::error::PodtrackError;

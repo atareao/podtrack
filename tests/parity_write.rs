@@ -9,7 +9,7 @@ mod common;
 
 use common::{
     B4_YAML, Fixture, MINI_YAML, MINI_YAML_V2, build_material, load_ctx, material_snapshot,
-    read_tracker, save_tracker_file, snapshot,
+    save_tracker_file, snapshot,
 };
 
 use podtrack::commands::add::{AddParams, parse_add_positionals};
@@ -32,31 +32,31 @@ fn cmd_add_anade_scripted_y_persiste() {
         show: &show,
     };
     let params = AddParams {
-        number: Some(103),
         title: "Cuarto".to_string(),
         date: None,
         season: None,
         slug: None,
     };
     let rendered = add::run(&ctx, &params, false).expect("add");
-    assert!(rendered.stdout.contains("#103"));
     assert!(rendered.stdout.contains("Cuarto"));
 
     let reloaded = load_tracker(&fx.tracker).expect("reload");
     let new: Vec<_> = reloaded
         .episodes
         .iter()
-        .filter(|e| e.number == Some(103))
+        .filter(|e| e.title == "Cuarto")
         .collect();
     assert_eq!(new.len(), 1);
+    assert_eq!(new[0].number, None);
     assert_eq!(new[0].status.as_str(), "scripted");
-    assert_eq!(new[0].title, "Cuarto");
+    assert_eq!(new[0].slug.as_ref().map(|s| s.as_str()), Some("cuarto"));
     // Fecha por defecto: siguiente hueco de publicación (lunes tras el jueves 10).
     assert_eq!(new[0].date.to_iso(), "2026-09-14");
 }
 
 #[test]
-fn cmd_add_duplicado_sale_con_error() {
+fn cmd_add_sin_numero_no_hay_duplicado_por_numero() {
+    // Ya no existe número explícito en add; dos títulos iguales generan slugs distintos.
     let fx = Fixture::new(MINI_YAML, "demo", "Show de prueba");
     let (tracker, show) = load_ctx(&fx);
     let ctx = Ctx {
@@ -64,21 +64,33 @@ fn cmd_add_duplicado_sale_con_error() {
         show: &show,
     };
     let params = AddParams {
-        number: Some(101),
         title: "Repetido".to_string(),
         date: None,
         season: None,
         slug: None,
     };
-    let err = add::run(&ctx, &params, false).expect_err("err");
-    assert_eq!(err.exit_code(), 1);
-    assert!(err.to_string().contains("ya existe"));
-    // No escribe.
-    assert_eq!(read_tracker(&fx), MINI_YAML);
+    add::run(&ctx, &params, false).expect("add");
+    let (tracker2, show2) = load_ctx(&fx);
+    let ctx2 = Ctx {
+        tracker: &tracker2,
+        show: &show2,
+    };
+    add::run(&ctx2, &params, false).expect("add 2");
+    let reloaded = load_tracker(&fx.tracker).expect("reload");
+    let slugs: Vec<_> = reloaded
+        .episodes
+        .iter()
+        .filter(|e| e.title == "Repetido")
+        .filter_map(|e| e.slug.as_ref().map(|s| s.as_str().to_string()))
+        .collect();
+    assert_eq!(
+        slugs,
+        vec!["repetido".to_string(), "repetido-2".to_string()]
+    );
 }
 
 #[test]
-fn add_sin_numero_asigna_hueco_provisional_y_slug() {
+fn add_sin_numero_no_asigna_numero_y_respeta_slug() {
     let fx = Fixture::new(MINI_YAML_V2, "demo", "Show de prueba");
     let (tracker, show) = load_ctx(&fx);
     let ctx = Ctx {
@@ -86,14 +98,13 @@ fn add_sin_numero_asigna_hueco_provisional_y_slug() {
         show: &show,
     };
     let params = AddParams {
-        number: None,
         title: "Nuevo sin número".to_string(),
         date: None,
         season: None,
         slug: Some("nuevo-slug".to_string()),
     };
     let rendered = add::run(&ctx, &params, false).expect("add");
-    assert!(rendered.stdout.contains("#203"));
+    assert!(!rendered.stdout.contains("#203"));
 
     let reloaded = load_tracker(&fx.tracker).expect("reload");
     let new: Vec<_> = reloaded
@@ -102,7 +113,7 @@ fn add_sin_numero_asigna_hueco_provisional_y_slug() {
         .filter(|e| e.title == "Nuevo sin número")
         .collect();
     assert_eq!(new.len(), 1);
-    assert_eq!(new[0].number, Some(203));
+    assert_eq!(new[0].number, None);
     assert_eq!(new[0].slug.as_ref().map(|s| s.as_str()), Some("nuevo-slug"));
 }
 
@@ -115,7 +126,6 @@ fn add_con_slug() {
         show: &show,
     };
     let params = AddParams {
-        number: Some(205),
         title: "Con slug".to_string(),
         date: None,
         season: None,
@@ -126,28 +136,30 @@ fn add_con_slug() {
     let ep = reloaded
         .episodes
         .iter()
-        .find(|e| e.number == Some(205))
-        .expect("205");
+        .find(|e| e.title == "Con slug")
+        .expect("ep");
+    assert_eq!(ep.number, None);
     assert_eq!(ep.slug.as_ref().map(|s| s.as_str()), Some("con-slug"));
 }
 
 #[test]
-fn parse_add_positionals_acepta_numero_o_solo_titulo() {
+fn parse_add_positionals_acepta_titulo() {
     let only = vec!["Título".to_string()];
     assert_eq!(
         parse_add_positionals(&only).expect("ok"),
-        (None, "Título".to_string())
+        "Título".to_string()
     );
+    // Con varios posicionales se tratan como título (no como número).
     let with_num = vec!["205".to_string(), "Título".to_string()];
     assert_eq!(
         parse_add_positionals(&with_num).expect("ok"),
-        (Some(205), "Título".to_string())
+        "205 Título".to_string()
     );
 }
 
 #[test]
-fn parse_add_positionals_demasiados_args_error() {
-    let items = vec!["205".to_string(), "Título".to_string(), "extra".to_string()];
+fn parse_add_positionals_vacio_error() {
+    let items: Vec<String> = vec![];
     let err = parse_add_positionals(&items).expect_err("err");
     assert_eq!(err.exit_code(), 2);
     assert!(err.to_string().contains("Uso"));
@@ -164,7 +176,7 @@ fn add_cli_sin_numero() {
         .filter(|e| e.title == "Episodio CLI")
         .collect();
     assert_eq!(new.len(), 1);
-    assert_eq!(new[0].number, Some(203));
+    assert_eq!(new[0].number, None);
     assert_eq!(new[0].slug.as_ref().map(|s| s.as_str()), Some("cli-ep"));
 }
 
@@ -177,7 +189,6 @@ fn add_deriva_slug_del_titulo() {
         show: &show,
     };
     let params = AddParams {
-        number: None,
         title: "Cómo montar un NAS".to_string(),
         date: None,
         season: None,
@@ -205,7 +216,6 @@ fn add_slug_explicito_no_se_deriva() {
         show: &show,
     };
     let params = AddParams {
-        number: None,
         title: "Otro título".to_string(),
         date: None,
         season: None,
@@ -233,7 +243,6 @@ fn add_slug_derivado_colisiona_y_sufija() {
             show: &show,
         };
         let params = AddParams {
-            number: None,
             title: "Primer episodio".to_string(),
             date: None,
             season: None,
@@ -265,7 +274,6 @@ fn add_titulo_sin_slug_utilizable_no_persiste_slug() {
         show: &show,
     };
     let params = AddParams {
-        number: None,
         title: "!!!".to_string(),
         date: None,
         season: None,
@@ -282,7 +290,7 @@ fn add_titulo_sin_slug_utilizable_no_persiste_slug() {
 }
 
 #[test]
-fn add_sin_numero_asigna_hueco() {
+fn add_sin_numero_no_asigna_hueco() {
     let fx = Fixture::new(MINI_YAML, "demo", "Show de prueba");
     let (tracker, show) = load_ctx(&fx);
     let ctx = Ctx {
@@ -290,25 +298,25 @@ fn add_sin_numero_asigna_hueco() {
         show: &show,
     };
     let params = AddParams {
-        number: None,
         title: "Cuarto sin número".to_string(),
         date: None,
         season: None,
         slug: None,
     };
     let rendered = add::run(&ctx, &params, false).expect("add");
-    assert!(rendered.stdout.contains("#103"));
+    assert!(!rendered.stdout.contains("#103"));
     let reloaded = load_tracker(&fx.tracker).expect("reload");
     let ep = reloaded
         .episodes
         .iter()
         .find(|e| e.title == "Cuarto sin número")
         .expect("ep");
-    assert_eq!(ep.number, Some(103));
+    assert_eq!(ep.number, None);
 }
 
 #[test]
-fn add_numero_explicito_se_respeta() {
+fn add_ya_no_acepta_numero_explicito() {
+    // El número posicional ya no existe; `add` siempre crea sin número.
     let fx = Fixture::new(MINI_YAML, "demo", "Show de prueba");
     let (tracker, show) = load_ctx(&fx);
     let ctx = Ctx {
@@ -316,7 +324,6 @@ fn add_numero_explicito_se_respeta() {
         show: &show,
     };
     let params = AddParams {
-        number: Some(200),
         title: "Con número explícito".to_string(),
         date: None,
         season: None,
@@ -329,7 +336,7 @@ fn add_numero_explicito_se_respeta() {
         .iter()
         .find(|e| e.title == "Con número explícito")
         .expect("ep");
-    assert_eq!(ep.number, Some(200));
+    assert_eq!(ep.number, None);
 }
 
 // ─── update ─────────────────────────────────────────────────────────
@@ -664,16 +671,23 @@ fn publish_cli_despacha() {
 // ─── insert ─────────────────────────────────────────────────────────
 
 #[test]
-fn insert_desplaza_numeros_fechas_y_material() {
+fn insert_desplaza_fechas_sin_tocar_numeros() {
+    // MINI_YAML no tiene slugs; añadimos slug al objetivo para usar la nueva API.
     let fx = Fixture::new(MINI_YAML, "demo", "Show de prueba");
-    build_material(&fx.root);
+    let (mut tracker, _show) = load_ctx(&fx);
+    for ep in &mut tracker.episodes {
+        let slug = format!("ep-{}", ep.number.expect("num"));
+        ep.slug = Some(Slug::parse(&slug).expect("slug"));
+    }
+    save_tracker_file(&fx, &tracker);
+
     let (tracker, show) = load_ctx(&fx);
     let ctx = Ctx {
         tracker: &tracker,
         show: &show,
     };
     let params = InsertParams {
-        before: 101,
+        before: "ep-101".to_string(),
         title: "Nuevo".to_string(),
         slug: None,
         date: None,
@@ -682,45 +696,48 @@ fn insert_desplaza_numeros_fechas_y_material() {
     insert::run(&ctx, &params, false).expect("insert");
 
     let reloaded = load_tracker(&fx.tracker).expect("reload");
-    let by_num = |n: u32| {
-        reloaded
-            .episodes
-            .iter()
-            .find(|e| e.number == Some(n))
-            .expect("num")
-    };
-    assert_eq!(by_num(101).title, "Nuevo");
-    assert_eq!(by_num(101).date.to_iso(), "2026-09-07");
-    assert_eq!(by_num(102).title, "Segundo");
-    assert_eq!(by_num(102).date.to_iso(), "2026-09-10");
-    assert_eq!(by_num(103).title, "Tercero");
-    assert_eq!(by_num(103).date.to_iso(), "2026-09-14");
-
-    // El material se renombra para no quedar desincronizado.
-    assert!(!fx.root.join("0101").exists());
-    assert!(fx.root.join("0102/guion-0102.md").exists());
-    assert!(fx.root.join("0102/ejemplos-0102").is_dir());
-    assert!(fx.root.join("0102/working-e102.md").exists());
-    assert!(fx.root.join("0103/escaleta-0103.md").exists());
-    assert!(fx.root.join("0100/guion-0100.md").exists());
-    // El texto NO se rebasa (fuera de alcance).
-    assert_eq!(
-        std::fs::read_to_string(fx.root.join("0102/guion-0102.md")).expect("read"),
-        "guion 101\n"
-    );
+    // El nuevo episodio queda en la fecha del slot de ep-101, sin número.
+    let nuevo = reloaded
+        .episodes
+        .iter()
+        .find(|e| e.title == "Nuevo")
+        .expect("nuevo");
+    assert_eq!(nuevo.number, None);
+    assert_eq!(nuevo.date.to_iso(), "2026-09-07");
+    // ep-101 desplaza su fecha un slot; su número publicado se conserva.
+    let ep101 = reloaded
+        .episodes
+        .iter()
+        .find(|e| e.slug.as_ref().map(|s| s.as_str()) == Some("ep-101"))
+        .expect("ep-101");
+    assert_eq!(ep101.number, Some(101));
+    assert_eq!(ep101.date.to_iso(), "2026-09-10");
+    // ep-102 también se desplaza.
+    let ep102 = reloaded
+        .episodes
+        .iter()
+        .find(|e| e.slug.as_ref().map(|s| s.as_str()) == Some("ep-102"))
+        .expect("ep-102");
+    assert_eq!(ep102.number, Some(102));
+    assert_eq!(ep102.date.to_iso(), "2026-09-14");
 }
 
 #[test]
 fn insert_con_slug_lo_persiste() {
     let fx = Fixture::new(MINI_YAML, "demo", "Show de prueba");
-    build_material(&fx.root);
+    let (mut tracker, _show) = load_ctx(&fx);
+    for ep in &mut tracker.episodes {
+        let slug = format!("ep-{}", ep.number.expect("num"));
+        ep.slug = Some(Slug::parse(&slug).expect("slug"));
+    }
+    save_tracker_file(&fx, &tracker);
     let (tracker, show) = load_ctx(&fx);
     let ctx = Ctx {
         tracker: &tracker,
         show: &show,
     };
     let params = InsertParams {
-        before: 101,
+        before: "ep-101".to_string(),
         title: "Nuevo".to_string(),
         slug: Some("nuevo-ep".to_string()),
         date: None,
@@ -731,15 +748,21 @@ fn insert_con_slug_lo_persiste() {
     let ep = reloaded
         .episodes
         .iter()
-        .find(|e| e.number == Some(101))
-        .expect("101");
+        .find(|e| e.title == "Nuevo")
+        .expect("nuevo");
+    assert_eq!(ep.number, None);
     assert_eq!(ep.slug.as_ref().map(|s| s.as_str()), Some("nuevo-ep"));
 }
 
 #[test]
 fn insert_date_que_no_cuadra_no_toca_nada() {
     let fx = Fixture::new(MINI_YAML, "demo", "Show de prueba");
-    build_material(&fx.root);
+    let (mut tracker, _show) = load_ctx(&fx);
+    for ep in &mut tracker.episodes {
+        let slug = format!("ep-{}", ep.number.expect("num"));
+        ep.slug = Some(Slug::parse(&slug).expect("slug"));
+    }
+    save_tracker_file(&fx, &tracker);
     let before = snapshot(&fx.root);
     let (tracker, show) = load_ctx(&fx);
     let ctx = Ctx {
@@ -747,7 +770,7 @@ fn insert_date_que_no_cuadra_no_toca_nada() {
         show: &show,
     };
     let params = InsertParams {
-        before: 101,
+        before: "ep-101".to_string(),
         title: "Nuevo".to_string(),
         slug: None,
         date: Some("2026-09-08".to_string()),
@@ -757,28 +780,18 @@ fn insert_date_que_no_cuadra_no_toca_nada() {
     assert_eq!(err.exit_code(), 1);
     assert!(err.to_string().contains("no coincide"));
     assert_eq!(snapshot(&fx.root), before);
-    assert_eq!(
-        load_tracker(&fx.tracker)
-            .expect("reload")
-            .episodes
-            .iter()
-            .filter_map(|e| e.number)
-            .collect::<Vec<_>>(),
-        vec![100, 101, 102]
-    );
 }
 
 #[test]
 fn insert_before_inexistente_error() {
     let fx = Fixture::new(MINI_YAML, "demo", "Show de prueba");
-    build_material(&fx.root);
     let (tracker, show) = load_ctx(&fx);
     let ctx = Ctx {
         tracker: &tracker,
         show: &show,
     };
     let params = InsertParams {
-        before: 999,
+        before: "no-existe".to_string(),
         title: "Nuevo".to_string(),
         slug: None,
         date: None,
@@ -786,13 +799,18 @@ fn insert_before_inexistente_error() {
     };
     let err = insert::run(&ctx, &params, false).expect_err("err");
     assert_eq!(err.exit_code(), 1);
-    assert!(err.to_string().to_lowercase().contains("no existe"));
+    assert!(err.to_string().to_lowercase().contains("no encontr"));
 }
 
 #[test]
 fn insert_dry_run_no_escribe_nada() {
     let fx = Fixture::new(MINI_YAML, "demo", "Show de prueba");
-    build_material(&fx.root);
+    let (mut tracker, _show) = load_ctx(&fx);
+    for ep in &mut tracker.episodes {
+        let slug = format!("ep-{}", ep.number.expect("num"));
+        ep.slug = Some(Slug::parse(&slug).expect("slug"));
+    }
+    save_tracker_file(&fx, &tracker);
     let before = snapshot(&fx.root);
     let (tracker, show) = load_ctx(&fx);
     let ctx = Ctx {
@@ -800,7 +818,7 @@ fn insert_dry_run_no_escribe_nada() {
         show: &show,
     };
     let params = InsertParams {
-        before: 101,
+        before: "ep-101".to_string(),
         title: "Nuevo".to_string(),
         slug: None,
         date: None,
@@ -809,24 +827,6 @@ fn insert_dry_run_no_escribe_nada() {
     let rendered = insert::run(&ctx, &params, false).expect("insert");
     assert!(rendered.stdout.contains("DRY-RUN"));
     assert_eq!(snapshot(&fx.root), before);
-    // Ni en disco ni en memoria.
-    assert_eq!(
-        load_tracker(&fx.tracker)
-            .expect("reload")
-            .episodes
-            .iter()
-            .filter_map(|e| e.number)
-            .collect::<Vec<_>>(),
-        vec![100, 101, 102]
-    );
-    assert_eq!(
-        tracker
-            .episodes
-            .iter()
-            .filter_map(|e| e.number)
-            .collect::<Vec<_>>(),
-        vec![100, 101, 102]
-    );
 }
 
 // ─── move ───────────────────────────────────────────────────────────
@@ -998,18 +998,7 @@ fn dry_run_no_crea_backup_ni_toca_material() {
         tracker: &tracker,
         show: &show,
     };
-    insert::run(
-        &ctx,
-        &InsertParams {
-            before: 102,
-            title: "X".to_string(),
-            slug: None,
-            date: None,
-            dry_run: true,
-        },
-        false,
-    )
-    .expect("insert dry-run");
+
     move_cmd::run(
         &ctx,
         &MoveParams {
@@ -1041,13 +1030,20 @@ fn dry_run_no_crea_backup_ni_toca_material() {
 fn insert_deriva_el_slug_del_titulo() {
     let fx = Fixture::new(MINI_YAML, "demo", "Show de prueba");
     build_material(&fx.root);
+    // Necesita slug en el objetivo.
+    let (mut tracker2, _show2) = load_ctx(&fx);
+    for ep in &mut tracker2.episodes {
+        let slug = format!("ep-{}", ep.number.expect("num"));
+        ep.slug = Some(Slug::parse(&slug).expect("slug"));
+    }
+    save_tracker_file(&fx, &tracker2);
     let (tracker, show) = load_ctx(&fx);
     let ctx = Ctx {
         tracker: &tracker,
         show: &show,
     };
     let params = InsertParams {
-        before: 101,
+        before: "ep-101".to_string(),
         title: "Cómo montar un NAS".to_string(),
         slug: None,
         date: None,
@@ -1058,8 +1054,8 @@ fn insert_deriva_el_slug_del_titulo() {
     let ep = reloaded
         .episodes
         .iter()
-        .find(|e| e.number == Some(101))
-        .expect("101");
+        .find(|e| e.title == "Cómo montar un NAS")
+        .expect("nuevo");
     assert_eq!(
         ep.slug.as_ref().map(Slug::as_str),
         Some("como-montar-un-nas")
@@ -1076,7 +1072,7 @@ fn insert_sufija_el_slug_derivado_si_colisiona() {
     };
     // `sin-numero` ya existe en el fixture → el derivado debe sufijarse.
     let params = InsertParams {
-        before: 202,
+        before: "sin-numero".to_string(),
         title: "Sin número".to_string(),
         slug: None,
         date: None,
@@ -1087,21 +1083,29 @@ fn insert_sufija_el_slug_derivado_si_colisiona() {
     let ep = reloaded
         .episodes
         .iter()
-        .find(|e| e.number == Some(202))
-        .expect("202");
+        .find(|e| {
+            e.title == "Sin número" && e.slug.as_ref().map(Slug::as_str) == Some("sin-numero-2")
+        })
+        .expect("nuevo");
     assert_eq!(ep.slug.as_ref().map(Slug::as_str), Some("sin-numero-2"));
 }
 
 #[test]
 fn insert_titulo_sin_slug_utilizable_lo_deja_sin_slug() {
     let fx = Fixture::new(MINI_YAML, "demo", "Show de prueba");
+    let (mut tracker2, _show2) = load_ctx(&fx);
+    for ep in &mut tracker2.episodes {
+        let slug = format!("ep-{}", ep.number.expect("num"));
+        ep.slug = Some(Slug::parse(&slug).expect("slug"));
+    }
+    save_tracker_file(&fx, &tracker2);
     let (tracker, show) = load_ctx(&fx);
     let ctx = Ctx {
         tracker: &tracker,
         show: &show,
     };
     let params = InsertParams {
-        before: 101,
+        before: "ep-101".to_string(),
         title: "¡¡¡".to_string(),
         slug: None,
         date: None,
@@ -1112,9 +1116,10 @@ fn insert_titulo_sin_slug_utilizable_lo_deja_sin_slug() {
     let ep = reloaded
         .episodes
         .iter()
-        .find(|e| e.number == Some(101))
-        .expect("101");
+        .find(|e| e.title == "¡¡¡")
+        .expect("nuevo");
     assert_eq!(ep.slug, None);
+    assert_eq!(ep.number, None);
 }
 
 #[test]
@@ -1126,7 +1131,7 @@ fn insert_slug_explicito_no_se_sufija_aunque_colisione() {
         show: &show,
     };
     let params = InsertParams {
-        before: 202,
+        before: "sin-numero".to_string(),
         title: "Sin número".to_string(),
         slug: Some("sin-numero".to_string()),
         date: None,
@@ -1137,8 +1142,12 @@ fn insert_slug_explicito_no_se_sufija_aunque_colisione() {
     let ep = reloaded
         .episodes
         .iter()
-        .find(|e| e.number == Some(202))
-        .expect("202");
+        .find(|e| {
+            e.title == "Sin número"
+                && e.number.is_none()
+                && e.slug.as_ref().map(Slug::as_str) == Some("sin-numero")
+        })
+        .expect("nuevo");
     assert_eq!(ep.slug.as_ref().map(Slug::as_str), Some("sin-numero"));
 }
 
