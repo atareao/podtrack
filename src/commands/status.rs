@@ -114,10 +114,8 @@ pub fn run(ctx: &Ctx<'_>, json_mode: bool) -> Result<Rendered, PodtrackError> {
     out.push_str(&format!("{}\n\n", "=".repeat(65)));
 
     // Ventana final: el último publicado seguido de los próximos a publicar.
-    // Deliberadamente distinta del oráculo retirado (change `status-upcoming-window`):
-    // responde a «¿qué está publicado y qué toca publicar?», no a «qué es lo último
-    // de la parrilla». El publicado va primero y sin marca; los próximos, en orden
-    // ascendente de fecha y con la marca provisional.
+    // El publicado va primero y sin marca; los próximos, en orden
+    // ascendente de fecha y con la leyenda `* sin número (se fija al publicar)`.
     out.push_str("  Último publicado y próximos a publicar:\n");
     let mut window: Vec<&crate::model::Episode> = Vec::new();
     if let Some(ep) = last {
@@ -150,9 +148,8 @@ pub fn next_to_publish_block(
     episode: &crate::model::Episode,
 ) -> Result<Vec<String>, PodtrackError> {
     let slug = episode.slug_str().unwrap_or_default();
-    let numero = num_label(episode.number);
     let mut lines = vec![
-        format!("  ▶ Siguiente a publicar: #{} «{}»", numero, episode.title),
+        format!("  ▶ Siguiente a publicar: «{}»", episode.title),
         format!("      slug:  {}", if slug.is_empty() { "—" } else { slug }),
     ];
     if let Some(path) = ctx.material(episode)? {

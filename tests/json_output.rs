@@ -264,3 +264,41 @@ fn neighborhood_json_sin_vecinos_deja_listas_vacias() {
         doc["after"]
     );
 }
+
+// ── Tests RED para retire-provisional-number ────────────────────────────────
+
+/// `status --json`: `next_to_publish.number` es `null` para no publicado
+#[test]
+fn status_json_next_to_publish_number_null_para_no_publicado() {
+    const NEW_YAML: &str = "\
+season: 9
+season_start: 2026-09-01
+episode_duration_minutes: 25
+publish_days: [Monday, Thursday]
+
+episodes:
+  - number: 100
+    slug: publicado
+    season: 9
+    date: 2026-09-03
+    title: \"Publicado\"
+    status: published
+  - number: null
+    slug: sin-numero
+    season: 9
+    date: 2026-09-07
+    title: \"Sin número\"
+    status: scripted
+";
+    let fx = Fixture::new(NEW_YAML, "demo", "Show de prueba");
+    let out = common::run_ok(&fx, &["status", "--json"]);
+    let doc: Value = serde_json::from_str(&out).expect("JSON válido");
+
+    let ntp = &doc["next_to_publish"];
+    assert!(ntp.is_object(), "next_to_publish debe ser objeto: {doc}");
+    assert!(ntp["number"].is_null(), "number debe ser null: {ntp}");
+    assert_eq!(ntp["slug"], "sin-numero", "slug: {ntp}");
+    // material debe estar presente (tiene slug)
+    let material = ntp["material"].as_str().expect("material string");
+    assert!(material.ends_with("sin-numero"), "material: {material}");
+}

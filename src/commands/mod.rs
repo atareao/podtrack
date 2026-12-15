@@ -19,6 +19,7 @@ pub mod rename_material;
 pub mod renumber;
 pub mod srt_stage;
 pub mod status;
+pub mod unnumber;
 pub mod update;
 pub mod where_cmd;
 
@@ -155,14 +156,20 @@ pub fn bytes_to_string(buffer: Vec<u8>) -> String {
     String::from_utf8_lossy(&buffer).into_owned()
 }
 
-/// Celda de la columna «Nº» (ancho 4), con `—` para números nulos y `*` si es
-/// provisional (`_fmt_number_cell`).
+/// Celda de la columna «Nº» (ancho 4).
+///
+/// Un episodio no publicado se muestra siempre como `—*` (sin número provisional,
+/// aunque los datos legacy aún lo conserven hasta correr `unnumber`): la marca `*`
+/// significa «sin número (se fija al publicar)». Un publicado muestra su número; un
+/// nulo sin marca (publicado sin número en datos deteriorados) muestra `—`.
 #[must_use]
-pub fn fmt_number_cell(number: Option<u32>, provisional: bool) -> String {
+pub fn fmt_number_cell(number: Option<u32>, is_unpublished: bool) -> String {
+    if is_unpublished {
+        return format!("{:>3}*", "—");
+    }
     match number {
-        None => format!("{:>4}", "—"),
-        Some(n) if provisional => format!("{n:>3}*"),
         Some(n) => format!("{n:>4}"),
+        None => format!("{:>4}", "—"),
     }
 }
 
@@ -208,7 +215,7 @@ pub fn warn_date_collisions(episodes: &[&Episode], err: &mut String) {
 /// marcador (`None`) la salida es byte a byte la de siempre.
 pub fn show_episodes(
     episodes: &[&Episode],
-    mark_provisional: bool,
+    mark_unpublished: bool,
     reference: Option<&Episode>,
     out: &mut String,
     err: &mut String,
@@ -233,10 +240,10 @@ pub fn show_episodes(
 
     warn_date_collisions(episodes, err);
 
-    let mut has_provisional = false;
+    let mut has_unpublished = false;
     for ep in episodes {
-        let provisional = mark_provisional && ep.status != Status::Published && ep.number.is_some();
-        has_provisional = has_provisional || provisional;
+        let is_unpublished = mark_unpublished && ep.status != Status::Published;
+        has_unpublished = has_unpublished || is_unpublished;
         let title: String = ep.title.chars().take(50).collect();
         // Marcador de referencia: sustituye el primer carácter de la indentación,
         // no la amplía (misma anchura y columnas alineadas).
@@ -246,7 +253,7 @@ pub fn show_episodes(
         };
         out.push_str(&format!(
             "{prefix}{}   {:<13} {} {:<9}  S{:<4}  {}\n",
-            fmt_number_cell(ep.number, provisional),
+            fmt_number_cell(ep.number, is_unpublished),
             ep.date.to_iso(),
             ep.status.icon(),
             ep.status.as_str(),
@@ -254,8 +261,8 @@ pub fn show_episodes(
             title
         ));
     }
-    if mark_provisional && has_provisional {
-        out.push_str("  * número provisional (se fija al publicar)\n");
+    if mark_unpublished && has_unpublished {
+        out.push_str("  * sin número (se fija al publicar)\n");
     }
     out.push('\n');
 }

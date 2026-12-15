@@ -13,8 +13,8 @@ use crate::commands::status::counts;
 use crate::error::PodtrackError;
 use crate::model::Episode;
 use crate::tracker::{
-    DEFAULT_EPISODE_DURATION_MINUTES, calc_next_date, last_published, next_free_number,
-    next_public_number, next_to_publish,
+    DEFAULT_EPISODE_DURATION_MINUTES, calc_next_date, last_published, next_public_number,
+    next_to_publish,
 };
 
 /// Versión del esquema de la salida JSON.
@@ -67,7 +67,6 @@ pub fn status_document(ctx: &Ctx<'_>) -> Result<String, PodtrackError> {
                 "scripted": stats.scripted,
             },
             "next_date": next_date.format("%Y-%m-%d").to_string(),
-            "next_number": next_free_number(tracker),
             "last_published": last.map(|ep| json!({
                 "number": ep.number,
                 "slug": ep.slug_str(),
@@ -86,7 +85,6 @@ pub fn next_document(ctx: &Ctx<'_>) -> String {
     document(
         &ctx.show.slug,
         json!({
-            "next_number": next_free_number(tracker),
             "next_public_number": next_public_number(tracker),
             "next_date": next_date.format("%Y-%m-%d").to_string(),
             "season": tracker.season,
@@ -427,6 +425,21 @@ pub fn rebase_references_document(
     )
 }
 
+// ── unnumber ────────────────────────────────────────────────────────
+
+/// Documento JSON del comando `unnumber`.
+#[must_use]
+pub fn unnumber_document(show: &str, changes: Vec<Value>, dry_run: bool) -> String {
+    document(
+        show,
+        json!({
+            "action": "unnumber",
+            "changes": Value::Array(changes),
+            "dry_run": dry_run,
+        }),
+    )
+}
+
 // ── srt-stage (fase 4) ──────────────────────────────────────────────
 
 /// Documento JSON del comando `srt-stage`.
@@ -449,7 +462,7 @@ pub fn srt_stage_document(show: &str, results: &[Value], expect: Option<&str>, o
 /// campos —como el `material` exclusivo de `get`— sin un `if let` que descarte
 /// la clave en silencio. `serde_json` ordena las claves alfabéticamente, así que
 /// el JSON emitido es idéntico al de antes.
-fn episode_fields(episode: &Episode) -> serde_json::Map<String, Value> {
+pub(crate) fn episode_fields(episode: &Episode) -> serde_json::Map<String, Value> {
     let mut fields = serde_json::Map::new();
     fields.insert("number".to_string(), json!(episode.number));
     fields.insert("slug".to_string(), json!(episode.slug_str()));

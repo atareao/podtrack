@@ -259,17 +259,6 @@ pub fn next_public_number(tracker: &Tracker) -> u32 {
     max.map_or(1, |n| n + 1)
 }
 
-/// Siguiente hueco de parrilla: `max(number de todos) + 1` (o 1).
-#[must_use]
-pub fn next_free_number(tracker: &Tracker) -> u32 {
-    tracker
-        .episodes
-        .iter()
-        .filter_map(|e| e.number)
-        .max()
-        .map_or(1, |n| n + 1)
-}
-
 /// Episodio **no publicado** más antiguo por fecha (`_next_to_publish`).
 #[must_use]
 pub fn next_to_publish(tracker: &Tracker) -> Option<&Episode> {
@@ -450,7 +439,9 @@ episodes:
     }
 
     #[test]
-    fn sort_por_fecha_con_number_desempate() {
+    fn sort_por_fecha_desempata_por_posicion_de_lista() {
+        // D4 (retire-provisional-number): a igualdad de fecha, el desempate es la
+        // posición original en la lista, no el número.
         let mut eps = vec![
             Episode {
                 number: Some(2),
@@ -470,7 +461,9 @@ episodes:
             },
         ];
         sort_episodes(&mut eps);
-        assert_eq!(eps[0].number, Some(1));
+        // Orden estable: el que iba primero en la lista (number 2) se mantiene primero.
+        assert_eq!(eps[0].number, Some(2));
+        assert_eq!(eps[1].number, Some(1));
         let _ = Tracker {
             season: 1,
             season_start: None,

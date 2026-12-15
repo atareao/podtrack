@@ -83,13 +83,16 @@ fn fixture(eps: &[Ep]) -> Fixture {
 }
 
 /// Filas de datos de la tabla: la referencia (`► `) o una fila con número
-/// (indentación seguida de un dígito). Excluye cabecera, separador y leyenda.
+/// (indentación seguida de un dígito) o sin número (`—*`). Excluye cabecera,
+/// separador y leyenda.
 fn filas(out: &str) -> Vec<&str> {
     out.lines()
         .filter(|line| {
             line.starts_with("► ")
                 || (line.starts_with(' ')
-                    && line.trim_start().starts_with(|c: char| c.is_ascii_digit()))
+                    && line
+                        .trim_start()
+                        .starts_with(|c: char| c.is_ascii_digit() || c == '—'))
         })
         .collect()
 }
@@ -271,11 +274,15 @@ fn no_publicados_llevan_marca_provisional() {
     let out = run_ok(&fx, &["neighborhood", "678"]);
 
     assert!(
-        filas(&out).iter().any(|line| line.contains("679*")),
-        "la fila del 679 debe llevar `*`:\n{out}"
+        filas(&out).iter().any(|line| line.contains("—*")),
+        "la fila del no publicado debe llevar `—*`:\n{out}"
     );
     assert!(
-        out.contains("* número provisional (se fija al publicar)"),
+        !out.contains("679*"),
+        "ningún no publicado muestra número provisional:\n{out}"
+    );
+    assert!(
+        out.contains("* sin número (se fija al publicar)"),
         "falta la leyenda:\n{out}"
     );
 }

@@ -15,13 +15,16 @@ use podtrack::commands::rebase_references::RebaseParams;
 use podtrack::commands::rename_material::RenameMaterialParams;
 use podtrack::commands::renumber::RenumberParams;
 use podtrack::commands::srt_stage::{SrtStageParams, run as run_srt_stage};
+use podtrack::commands::unnumber::UnnumberParams;
 use podtrack::commands::update::UpdateParams;
 use podtrack::commands::{
     Ctx, Rendered, add, backfill_slugs, get, insert, list, list_range, migrate_material, move_cmd,
     neighborhood, next, next_date, open, publish, rebase_references, rename_material, renumber,
-    status, update, where_cmd,
+    status, unnumber, update, where_cmd,
 };
-use podtrack::completions::{BIN, SHELLS, Shell, show_completer, target_completer};
+use podtrack::completions::{
+    BIN, SHELLS, Shell, insert_before_completer, show_completer, target_completer,
+};
 use podtrack::error::PodtrackError;
 use podtrack::json;
 use podtrack::profile::{ShowResolver, exe_dir};
@@ -147,11 +150,11 @@ enum Command {
         #[arg(long)]
         dry_run: bool,
     },
-    /// Insertar un episodio en el hueco de otro (desplaza números, fechas y material).
+    /// Insertar un episodio en el hueco de otro (por slug, desplaza solo fechas).
     Insert {
-        /// Número del episodio ante el que insertar.
-        #[arg(long)]
-        before: u32,
+        /// Slug del episodio ante el que insertar.
+        #[arg(long, add = ArgValueCompleter::new(insert_before_completer))]
+        before: String,
         /// Título del episodio nuevo.
         #[arg(long)]
         title: String,
@@ -221,6 +224,12 @@ enum Command {
     },
     /// Reescribir los hooks «Próximo episodio: NNN» del material no publicado.
     RebaseReferences {
+        /// Previsualizar los cambios sin escribir nada.
+        #[arg(long)]
+        dry_run: bool,
+    },
+    /// Anular el número de todos los episodios no publicados.
+    Unnumber {
         /// Previsualizar los cambios sin escribir nada.
         #[arg(long)]
         dry_run: bool,
@@ -345,9 +354,8 @@ fn run(cli: &Cli) -> anyhow::Result<Rendered> {
             date,
             season,
         } => {
-            let (number, title) = parse_add_positionals(items)?;
+            let title = parse_add_positionals(items)?;
             let params = AddParams {
-                number,
                 title,
                 date: date.clone(),
                 season: *season,
@@ -382,7 +390,7 @@ fn run(cli: &Cli) -> anyhow::Result<Rendered> {
             dry_run,
         } => {
             let params = InsertParams {
-                before: *before,
+                before: before.clone(),
                 title: title.clone(),
                 slug: slug.clone(),
                 date: date.clone(),
@@ -445,6 +453,10 @@ fn run(cli: &Cli) -> anyhow::Result<Rendered> {
         Command::RebaseReferences { dry_run } => {
             let params = RebaseParams { dry_run: *dry_run };
             rebase_references::run(&ctx, &params, cli.json)?
+        }
+        Command::Unnumber { dry_run } => {
+            let params = UnnumberParams { dry_run: *dry_run };
+            unnumber::run(&ctx, &params, cli.json)?
         }
         // `srt-stage` se despacha antes de cargar el tracker; no llega aquí.
         Command::SrtStage { .. } => {

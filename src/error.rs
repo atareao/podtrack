@@ -104,10 +104,6 @@ pub enum PodtrackError {
     )]
     ProfileNoTracker { name: String, slug: String },
 
-    /// Alta con un número ya ocupado (exit 1).
-    #[error("ERROR: El episodio #{number} ya existe.")]
-    AddDuplicate { number: u32 },
-
     /// Uso incorrecto de un subcomando (exit 2, como `argparse`).
     #[error("ERROR: El título no puede estar vacío.")]
     EmptyTitle,
@@ -119,15 +115,16 @@ pub enum PodtrackError {
     #[error("ERROR: Número de episodio inválido '{value}'.")]
     InvalidNumber { value: String },
 
-    /// `insert` sobre un número que no existe (exit 1).
-    #[error("ERROR: No existe el episodio #{number}.")]
-    InsertMissing { number: u32 },
+    /// `insert` antes de un episodio publicado (exit 1): los números publicados
+    /// están congelados y no se reutilizan (change `retire-provisional-number`).
+    #[error("ERROR: No se puede insertar antes del episodio publicado '{target}'.")]
+    InsertBeforePublished { target: String },
 
-    /// `insert --date` que no coincide con el slot (exit 1).
-    #[error("ERROR: La fecha {date} no coincide con el slot de #{before} ({slot}).")]
+    /// `insert --date` que no coincide con el slot del episodio `--before` (exit 1).
+    #[error("ERROR: La fecha {date} no coincide con el slot de '{before}' ({slot}).")]
     InsertDateMismatch {
         date: String,
-        before: u32,
+        before: String,
         slot: String,
     },
 

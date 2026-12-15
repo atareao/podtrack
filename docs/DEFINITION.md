@@ -71,7 +71,7 @@ episodes:
 
 | Campo | Tipo | Invariante |
 |---|---|---|
-| `number` | `Option<u32>` | `null` mientras no publicado. Provisional (informativo) si el episodio no está publicado; **autoritativo y congelado** si lo está. |
+| `number` | `Option<u32>` | `null` mientras no publicado. Solo `publish` lo estampa (`max(publicados) + 1`) y queda **autoritativo y congelado**; nunca se reutiliza. Un no publicado **no tiene número** (ni provisional). |
 | `slug` | `Option<Slug>` | kebab-case, identidad estable. **No** participa en el número. La lectura canónica del slug (texto y `--json`) lo expone recortado y no vacío, o ausente (`slug-str-and-tracker-trim`). |
 | `season` | `u16` | Se deduce de `date` y del calendario de temporadas si falta. |
 | `date` | `Date` | ISO `YYYY-MM-DD`. `TBD` o vacío van al final del orden. |
@@ -80,17 +80,18 @@ episodes:
 
 ### 4.3 Orden
 
-Por `date` ascendente; `number` solo desempata. **El número no ordena la parrilla.**
+Por `date` ascendente; a igualdad de fecha desempata la **posición en la lista del tracker**. **El número no ordena la parrilla.**
 
 ## 5. Invariantes (no negociables)
 
 1. **La clave es el `slug`**, no el número. Ningún flujo debe exigir renumerar para insertar o mover.
 2. **El número se asigna al publicar** con `publish`: `max(publicados) + 1`, y queda **congelado**. Nunca se reutiliza.
 3. `publish` **falla** si el episodio ya estaba publicado.
-4. Un no publicado puede llevar un número **provisional** (informativo); `publish` lo **sobrescribe** y, si otro no publicado ocupaba ese número, se le anula (`number: null`).
-5. `add` sin número asigna el **siguiente hueco provisional** de parrilla; el `slug` se deriva del título si no se pasa.
-6. La **fecha de publicación** cae en los días declarados por el perfil (lunes y jueves por defecto) y no se puede fijar a un día no publicable (`move` lo **rechaza**).
-7. Toda escritura hace **backup** (`.yaml.bak`) antes de tocar el fichero y es **atómica** (escritura a temporal + rename).
+4. Un episodio **no publicado** tiene `number: null`. Ningún comando distinto de `publish` le asigna número. `unnumber` anula el número de todos los no publicados (idempotente).
+5. `add` crea el episodio **sin número** (`scripted`); el `slug` se deriva del título si no se pasa.
+6. `insert` apunta por **slug** y desplaza **solo fechas** (no toca números). Insertar antes de un publicado es un error.
+7. La **fecha de publicación** cae en los días declarados por el perfil (lunes y jueves por defecto) y no se puede fijar a un día no publicable (`move` lo **rechaza**).
+8. Toda escritura hace **backup** (`.yaml.bak`) antes de tocar el fichero y es **atómica** (escritura a temporal + rename).
 
 ## 6. Superficie CLI
 
@@ -98,20 +99,21 @@ Por `date` ascendente; `number` solo desempata. **El número no ordena la parril
 
 | Subcomando | Etapa | Qué hace |
 |---|---|---|
-| `status` | lectura | Resumen: temporada, totales por estado, último publicado, **«Siguiente a publicar»** (con slug y ruta del material), hueco para uno nuevo. |
-| `next` | lectura | Hueco provisional («Siguiente episodio») y número autoritativo («Próximo a publicar»). |
+| `status` | lectura | Resumen: temporada, totales por estado, último publicado, **«Siguiente a publicar»** (con slug y ruta del material). Los no publicados van sin número, con marca `*` y la leyenda `* sin número (se fija al publicar)`. |
+| `next` | lectura | Número autoritativo a publicar («Próximo a publicar» = `max(publicados) + 1`). |
 | `next-date` | lectura | Próxima fecha publicable. |
 | `list` / `list-range` | lectura | Listado filtrable (`--status`, `--season`, `--last`). Marca no publicados con `*` + leyenda. |
 | `neighborhood` | lectura | Vecindad **numérica** alrededor de un episodio (por número o slug): `--before`/`--after` (4 por defecto; `0` válido) con la referencia **en su sitio y marcada `►`**. Con huecos muestra los episodios **existentes más cercanos**; en los extremos, los que haya, sin error. Sin ruta de material. |
 | `get` | lectura | Detalle de un episodio (por número o slug), con su `slug` y la ruta del material. |
 | `where` | lectura | Ruta del material de guion de un episodio (por slug/número), sin crear nada. |
 | `open` | lectura | Abre la presentación Typst del episodio (por número o slug) con typshow, sin bloquear; `--dry-run` resuelve la ruta sin lanzar. |
-| `add` | escritura | Alta (con o sin número). |
+| `add` | escritura | Alta **sin número** (el episodio nace con `number: null`; el slug se deriva del título). |
 | `update` | escritura | Cambia estado (`scripted`/`recorded`/`published` — este último solo vía `publish`). |
 | `publish` | escritura | Estampa el número autoritativo y lo congela. |
-| `insert` | reordenar | Inserta antes/después de otro, sin renumerar a mano. |
+| `insert` | reordenar | Inserta por **slug** (`--before <slug>`) desplazando **solo fechas**; rechaza insertar antes de un publicado; **nunca** renombra material (la migración de layout es de `migrate-material`/`rename-material`). |
 | `move` | reordenar | Cambia la fecha de un episodio. |
-| `renumber` | cirugía | Renumera un rango con delta. |
+| `unnumber` | cirugía | Anula el `number` de **todos** los episodios no publicados (idempotente; acepta `--dry-run`). |
+| `renumber` | cirugía | Renumera un rango con delta (legacy: solo para shows de layout numérico). |
 | `rename-material` | cirugía | Renombra el material derivado (`0NNN`/`NNN`/`eNNN`/`episodio-NNN`) tras renumerar. |
 | `backfill-slugs` | cirugía | Rellena `slug` donde falte. |
 | `migrate-material` | cirugía | Migra el material a la carpeta de la regla única del perfil (por defecto, `{slug}`) (colisión-segura; solo no publicados por defecto). |
