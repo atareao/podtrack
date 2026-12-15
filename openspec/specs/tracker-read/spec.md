@@ -17,26 +17,20 @@ Ningún comando de esta capacidad SHALL escribir en el tracker, crear el materia
 
 ### Requirement: `status` resume la parrilla y señala el siguiente a publicar
 
-`status` SHALL mostrar el resumen del show (temporada, totales por estado, último publicado) y un
-bloque **«Siguiente a publicar»** con el episodio no publicado más antiguo por fecha, su `slug` y la
-ruta de su material, calculada con la **regla única** de resolución de material. Si no hay episodios
-por publicar, SHALL omitir ese bloque.
+`status` SHALL mostrar el resumen del show (temporada, totales por estado, último publicado) y un bloque **«Siguiente a publicar»** con el episodio no publicado más antiguo por fecha, su `slug` y la ruta de su material, calculada con la **regla única** de resolución de material. Si no hay episodios por publicar, SHALL omitir ese bloque.
 
-Además, `status` SHALL cerrar con una **ventana** de hasta **8 filas** compuesta por el **último
-publicado** (por fecha) seguido de los **7 siguientes a publicar** (episodios no publicados, en orden
-ascendente de publicación). La ventana SHALL respetar estas reglas:
+Además, `status` SHALL cerrar con una **ventana** de hasta **8 filas** compuesta por el **último publicado** (por fecha) seguido de los **7 siguientes a publicar** (episodios no publicados, en orden ascendente de publicación). La ventana SHALL respetar estas reglas:
 
-- El último publicado SHALL ir primero y NO SHALL llevar marca provisional.
-- Los siguientes SHALL ir después, en orden ascendente de fecha, y SÍ SHALL llevar la marca
-  provisional (`*`) y la leyenda `* número provisional (se fija al publicar)`.
+- El último publicado SHALL ir primero, con su número y SIN marca `*`.
+- Los siguientes SHALL ir después, en orden ascendente de fecha. Al no tener número, SHALL mostrar `—` en la columna del número y SÍ SHALL llevar la marca `*` con la leyenda `* sin número (se fija al publicar)`.
 - Si no hay ningún publicado, la ventana SHALL contener solo los siguientes.
 - Si no hay ningún episodio por publicar, la ventana SHALL contener solo el último publicado.
 - Si no hay ni publicado ni próximos, SHALL imprimirse `No hay episodios.`
 
 #### Scenario: hay pendientes
-- **GIVEN** un tracker cuyo no publicado más antiguo es `#843` con `slug: la-memoria-de-valet`
+- **GIVEN** un tracker cuyo no publicado más antiguo tiene `slug: la-memoria-de-valet`
 - **WHEN** se invoca `podtrack status`
-- **THEN** la salida SHALL incluir una línea `▶ Siguiente a publicar: #843 «<título>»`
+- **THEN** la salida SHALL incluir una línea `▶ Siguiente a publicar: «<título>»`
 - **AND** SHALL mostrar su `slug` y la ruta de su material
 
 #### Scenario: no hay pendientes
@@ -45,12 +39,11 @@ ascendente de publicación). La ventana SHALL respetar estas reglas:
 - **THEN** la salida NO SHALL incluir el bloque «Siguiente a publicar»
 
 #### Scenario: la ventana abre con el último publicado y sigue con los próximos
-- **GIVEN** un tracker con los publicados `#100` (2026-09-01) y `#105` (2026-09-15) y los no
-  publicados `#106` (2026-09-18) y `#107` (2026-09-22)
+- **GIVEN** un tracker con los publicados `#100` (2026-09-01) y `#105` (2026-09-15) y los no publicados sin número `reciente-1` (2026-09-18) y `reciente-2` (2026-09-22)
 - **WHEN** se invoca `podtrack status`
 - **THEN** la primera fila de la ventana SHALL ser `#105` (el publicado más reciente)
-- **AND** NO SHALL llevar marca provisional
-- **AND** las filas siguientes SHALL ser `#106` y `#107`, en ese orden, ambas con marca `*`
+- **AND** NO SHALL llevar marca `*`
+- **AND** las filas siguientes SHALL ser los dos no publicados, en ese orden, con `—` en el número y marca `*`
 - **AND** `#100` NO SHALL aparecer en la ventana
 
 #### Scenario: sin publicados la ventana muestra solo los próximos
@@ -70,20 +63,9 @@ ascendente de publicación). La ventana SHALL respetar estas reglas:
 - **THEN** la ventana SHALL contener exactamente 1 publicado y 7 próximos como máximo
 
 #### Scenario: perfil con plantilla numérica
-- **GIVEN** un perfil con `episodes.scripts.dir: "episodio-{n:02d}"` y un episodio no publicado de
-  número `7`
+- **GIVEN** un perfil con `episodes.scripts.dir: "episodio-{n:02d}"` y un episodio publicado de número `7`
 - **WHEN** se invoca `podtrack status`
-- **THEN** el bloque «Siguiente a publicar» SHALL mostrar la ruta
-  `<raíz de material>/episodio-07`
-
-### Requirement: `next` informa del hueco y del número autoritativo
-
-`next` SHALL imprimir dos líneas: el hueco provisional para planificar («Siguiente episodio») y el número autoritativo a publicar («Próximo a publicar»), calculado como `max(publicados) + 1`.
-
-#### Scenario: hueco y autoritativo difieren
-- **GIVEN** un último publicado `#842` y varios no publicados con número provisional
-- **WHEN** se invoca `podtrack next`
-- **THEN** SHALL mostrar «Próximo a publicar» con el número `843`
+- **THEN** el bloque correspondiente SHALL mostrar la ruta `<raíz de material>/episodio-07`
 
 ### Requirement: `next-date` calcula la próxima fecha publicable
 
@@ -96,12 +78,12 @@ ascendente de publicación). La ventana SHALL respetar estas reglas:
 
 ### Requirement: `list` y `list-range` marcan los no publicados
 
-`list` y `list-range` SHALL aceptar `--status`, `--season` y `--last`, y SHALL marcar los episodios **no publicados** con un `*` al lado del número, imprimiendo al final la leyenda `* número provisional (se fija al publicar)`. Los publicados NO SHALL llevar marca.
+`list` y `list-range` SHALL aceptar `--status`, `--season` y `--last`, y SHALL marcar los episodios **no publicados** con un `*` al lado de la columna del número, imprimiendo al final la leyenda `* sin número (se fija al publicar)`. Los publicados NO SHALL llevar marca. Un episodio no publicado SHALL mostrar `—` en la columna del número.
 
 #### Scenario: un no publicado se marca
-- **GIVEN** un episodio no publicado con número `843`
+- **GIVEN** un episodio no publicado sin número
 - **WHEN** se invoca `podtrack list`
-- **THEN** su número SHALL mostrarse como `843*`
+- **THEN** su columna de número SHALL mostrarse como `—*`
 - **AND** la leyenda SHALL imprimirse al final
 
 #### Scenario: filtrar por estado publicado no marca nada
@@ -200,47 +182,26 @@ En caso de error, el binario SHALL escribir el mensaje en `stderr` y SHALL salir
 
 ### Requirement: `neighborhood` muestra la vecindad numérica de un episodio
 
-`podtrack neighborhood <target>` SHALL resolver el episodio por número o por slug (la misma
-resolución que `get`, `where` y `open`) y SHALL mostrar una ventana **centrada** en él con los
-episodios que lo rodean **en el espacio numérico**: hasta `--before N` episodios con el número
-inmediatamente inferior al suyo y hasta `--after M` con el número inmediatamente superior.
+`podtrack neighborhood <target>` SHALL resolver el episodio por número o por slug (la misma resolución que `get`, `where` y `open`) y SHALL mostrar una ventana **centrada** en él con los episodios que lo rodean **en el espacio numérico**: hasta `--before N` episodios con el número inmediatamente inferior al suyo y hasta `--after M` con el número inmediatamente superior.
 
-`--before` SHALL valer `4` por defecto y `--after` SHALL valer `4` por defecto. Ambos SHALL aceptar
-`0` (ventana de un solo lado) y NO SHALL aceptar valores negativos.
+`--before` SHALL valer `4` por defecto y `--after` SHALL valer `4` por defecto. Ambos SHALL aceptar `0` (ventana de un solo lado) y NO SHALL aceptar valores negativos.
 
 Reglas de composición:
 
-- La vecindad SHALL ser **numérica**: los vecinos SHALL elegirse por su `number`, NO por su fecha. El
-  orden de la parrilla (fecha ascendente, número como desempate) NO SHALL usarse en este comando.
-- Un episodio **sin número** NO SHALL aparecer en la ventana, ni entre los anteriores ni entre los
-  siguientes.
-- Los vecinos SHALL ser los N/M **episodios existentes más cercanos**: si la parrilla tiene huecos
-  (`renumber`, `insert`, números provisionales), la ventana SHALL rellenarse con los números
-  existentes más próximos y NO SHALL imprimir filas vacías, números inventados ni avisos de hueco.
-- El episodio de referencia SHALL identificarse por **su posición en el tracker**, no por su número: los
-  demás episodios que compartan su número NO SHALL aparecer en la ventana (no son ni anteriores ni
-  siguientes) y SHALL marcarse con `►` **una sola fila**. El presupuesto de `--before`/`--after` SHALL
-  contarse en episodios, no en posiciones.
-- El episodio de referencia SHALL aparecer **en su sitio**, entre los anteriores y los siguientes, y
-  SHALL marcarse con `►` en el primer carácter de la indentación de su fila, de modo que las columnas
-  de todas las filas queden alineadas.
+- La vecindad SHALL ser **numérica**: los vecinos SHALL elegirse por su `number`, NO por su fecha. El orden de la parrilla NO SHALL usarse en este comando.
+- Un episodio **sin número** NO SHALL aparecer en la ventana, ni entre los anteriores ni entre los siguientes.
+- Los vecinos SHALL ser los N/M **episodios existentes más cercanos**: con huecos en la parrilla, la ventana SHALL rellenarse con los números existentes más próximos y NO SHALL imprimir filas vacías, números inventados ni avisos de hueco.
+- El episodio de referencia SHALL identificarse por **su posición en el tracker**, no por su número.
+- El episodio de referencia SHALL aparecer **en su sitio**, entre los anteriores y los siguientes, marcado con `►` en el primer carácter de la indentación de su fila.
 - Las filas SHALL ir en **orden ascendente de número**.
-- Cuando existan menos vecinos que los pedidos (principio o final de la parrilla), SHALL mostrarse los
-  que haya y NO SHALL ser un error.
-- Los episodios no publicados SHALL llevar la marca provisional `*` y SHALL imprimirse la leyenda
-  `* número provisional (se fija al publicar)`.
-- La salida SHALL usar la tabla de `list`/`list-range` (la misma cabecera de columnas y el mismo
-  formato de fila). La columna del marcador `►` SHALL existir **solo** en `neighborhood`: las filas de
-  `list`, `list-range` y `status` SHALL permanecer inalteradas.
-- La cabecera SHALL declarar el episodio de referencia y los vecinos **realmente** mostrados:
-  `Vecindad de #<número> (antes: <a>, después: <b>):`.
+- Cuando existan menos vecinos que los pedidos, SHALL mostrarse los que haya y NO SHALL ser un error.
+- Los episodios no publicados SHALL llevar la marca `*` y SHALL imprimirse la leyenda `* sin número (se fija al publicar)`.
+- La salida SHALL usar la tabla de `list`/`list-range` (misma cabecera y formato de fila). La columna del marcador `►` SHALL existir **solo** en `neighborhood`.
+- La cabecera SHALL declarar el episodio de referencia y los vecinos **realmente** mostrados: `Vecindad de #<número> (antes: <a>, después: <b>):`.
 - NO SHALL mostrarse la ruta de material de ningún episodio.
-- Un `target` inexistente SHALL fallar con el error `ERROR: Episodio '<target>' no encontrado.` y un
-  código de salida distinto de cero.
-- Un `target` que resuelva a un episodio **sin número** SHALL fallar con un error explícito y un
-  código de salida distinto de cero, y NO SHALL calcular una vecindad por fecha como alternativa.
-- `neighborhood` NO SHALL escribir en el tracker, ni crear el material de guion, ni crear el fichero
-  `.bak`.
+- Un `target` inexistente SHALL fallar con el error `ERROR: Episodio '<target>' no encontrado.` y un código distinto de cero.
+- Un `target` que resuelva a un episodio **sin número** SHALL fallar con un error explícito y un código distinto de cero, y NO SHALL calcular una vecindad por fecha.
+- `neighborhood` NO SHALL escribir en el tracker, ni crear el material de guion, ni crear el fichero `.bak`.
 
 #### Scenario: la ventana centra el episodio y marca la referencia
 - **GIVEN** un tracker con episodios de números `674`, `675`, `676`, `677`, `678`, `679`, `680`, `681` y `682`
@@ -289,10 +250,10 @@ Reglas de composición:
 - **AND** la ventana NO SHALL reordenarse por fecha
 
 #### Scenario: los no publicados llevan la marca provisional
-- **GIVEN** un tracker con los episodios `676`, `677`, `678`, `679` y `680`, en el que el `679` no está publicado
+- **GIVEN** un tracker con episodios `676`, `677`, `678`, `679` y `680`, en el que el `679` no está publicado
 - **WHEN** se invoca `podtrack neighborhood 678`
 - **THEN** la fila del `679` SHALL mostrar su número con `*`
-- **AND** SHALL imprimirse la leyenda `* número provisional (se fija al publicar)`
+- **AND** SHALL imprimirse la leyenda `* sin número (se fija al publicar)`
 
 #### Scenario: un identificador inexistente falla
 - **GIVEN** un número que no corresponde a ningún episodio
@@ -320,3 +281,13 @@ Reglas de composición:
 - **AND** las otras filas con el número `11` NO SHALL aparecer
 - **AND** la tabla SHALL mostrar `10`, `11`, `12`, `13`, `14` y `15`, con la cabecera `Vecindad de #11 (antes: 1, después: 4):`
 - **AND** el documento `--json` SHALL contener **los mismos** episodios que la tabla
+
+### Requirement: `next` informa del número autoritativo a publicar
+
+`next` SHALL imprimir el número autoritativo a publicar («Próximo a publicar»), calculado como `max(number de los publicados) + 1` (o `1` si no hay ninguno). `next` NO SHALL mostrar ningún «hueco provisional»: los episodios no publicados no tienen número.
+
+#### Scenario: solo se informa del autoritativo
+- **GIVEN** un último publicado `#842` y varios no publicados sin número
+- **WHEN** se invoca `podtrack next`
+- **THEN** SHALL mostrar «Próximo a publicar» con el número `843`
+- **AND** NO SHALL mostrar ninguna línea de «Siguiente episodio» o hueco provisional
