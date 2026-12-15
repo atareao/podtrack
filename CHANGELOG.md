@@ -1,4 +1,13 @@
 # Changelog
+## [1.0.0] - 2026-12-15
+
+### Documentation
+
+- *(spec)* Aprueba y archiva el change shell-completions
+
+### Features
+
+- *(tracker)* [**breaking**] Retirar el número provisional de los no publicados
 ## [0.7.0] - 2026-10-29
 
 ### Documentation
@@ -9,6 +18,10 @@
 ### Features
 
 - *(completions)* Autocompletado de shell para bash, zsh y fish
+
+### Miscellaneous Tasks
+
+- Release v0.7.0
 ## [0.6.1] - 2026-10-28
 
 ### Bug Fixes
