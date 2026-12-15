@@ -40,4 +40,4 @@
 ## 5. Limpieza de datos reales (tras la release)
 
 - [x] 5.1 `unnumber --dry-run` sobre el tracker real; revisar que los 23 no publicados (`#869`–`#892`) pasan a `null` y que ningún publicado se toca. Verificación: salida de la previsualización.
-- [ ] 5.2 Aplicar `unnumber`; confirmar 0 cambios en una segunda pasada (idempotencia). Verificación: dos ejecuciones y `.yaml.bak` presente.
+- [x] 5.2 Aplicar `unnumber`; confirmar 0 cambios en una segunda pasada (idempotencia). Verificación: dos ejecuciones y `.yaml.bak` presente.
